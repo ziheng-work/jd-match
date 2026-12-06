@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JD 匹配度分析器</title>
+<style>
+:root{--ink:#1F2329;--muted:#646A73;--line:#E4E6EB;--bg:#F6F7F9;--card:#fff;--blue:#2D4FD6;--blue-soft:#EEF2FD;--good:#1E7B34;--good-soft:#E6F4EA;--warn:#9A5B00;--warn-soft:#FFF4E5;--bad:#B42318;--bad-soft:#FDECEA}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+.sub{color:var(--muted);font-size:13px}
+main{padding:20px 0 48px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.card h2{font-size:15px;margin:0 0 10px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+textarea{width:100%;min-height:260px;border:1px solid #C9CDD4;border-radius:8px;padding:10px 12px;font:inherit;font-size:14px;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--blue);outline-offset:-1px}
+.profile{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:16px}
+@media(max-width:820px){.profile{grid-template-columns:repeat(2,minmax(0,1fr))}}
+input,select{width:100%;height:40px;border:1px solid #C9CDD4;border-radius:8px;padding:0 10px;font:inherit;font-size:14px;background:#fff}
+.actions{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
+button{height:44px;padding:0 20px;border-radius:8px;border:1px solid #C9CDD4;background:#fff;font:inherit;font-size:15px;cursor:pointer}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:500}
+button:disabled{opacity:.5;cursor:not-allowed}
+#result{margin-top:20px;display:none}
+.summary{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.ring{--p:0;width:120px;height:120px;border-radius:50%;background:conic-gradient(var(--c,var(--blue)) calc(var(--p)*1%),#E4E6EB 0);display:grid;place-items:center;flex-shrink:0}
+.ring>div{width:96px;height:96px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center}
+.ring b{font-size:28px;line-height:1}
+.ring span{font-size:12px;color:var(--muted)}
+.verdict{font-size:17px;font-weight:600;margin:0 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid transparent}
+.chip.ok{background:var(--good-soft);color:var(--good)}
+.chip.miss{background:var(--bad-soft);color:var(--bad)}
+.chip.bonus{background:var(--blue-soft);color:#1E3AA8}
+.chip.extra{background:#F2F3F5;color:var(--muted)}
+.rows{display:grid;gap:8px}
+.row{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;flex-shrink:0;min-width:44px;text-align:center}
+.tag.ok{background:var(--good-soft);color:var(--good)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.na{background:#F2F3F5;color:var(--muted)}
+.res-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+@media(max-width:820px){.res-grid{grid-template-columns:1fr}}
+ul.tips{margin:0;padding-left:18px}
+ul.tips li{margin-bottom:6px}
+.greet{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:12px;font-size:14px}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--blue);font-size:14px}
+.ai-box{margin-top:12px;display:grid;gap:10px}
+.ai-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:820px){.ai-row{grid-template-columns:1fr}}
+.note{font-size:12px;color:var(--muted)}
+#aiOut{white-space:pre-wrap;font-size:14px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:24px 0}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>JD 匹配度分析器</h1><div class="sub">粘贴岗位 JD 和你的简历，30 秒看清匹配度、缺口和打招呼话术</div></div>
+  <div class="sub">数据只在你的浏览器里处理，不上传</div>
+</div></header>
+
+<main><div class="wrap">
+  <div class="grid">
+    <div class="card">
+      <h2>① 岗位 JD</h2>
+      <label for="jd">把岗位描述完整粘贴进来（含任职要求）</label>
+      <textarea id="jd"></textarea>
+    </div>
+    <div class="card">
+      <h2>② 你的简历</h2>
+      <label for="cv">粘贴简历文字（PDF 里全选复制即可）</label>
+      <textarea id="cv"></textarea>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>③ 你的硬条件</h2>
+    <div class="profile">
+      <div><label for="grad">毕业届别</label><input id="grad" type="number" min="2020" max="2035" value="2027"></div>
+      <div><label for="degree">学历</label><select id="degree"><option value="1">大专</option><option value="2" selected>本科</option><option value="3">硕士</option><option value="4">博士</option></select></div>
+      <div><label for="days">每周可到岗（天）</label><input id="days" type="number" min="1" max="7" value="5"></div>
+      <div><label for="months">可实习（个月）</label><input id="months" type="number" min="1" max="24" value="6"></div>
+      <div><label for="ot">能否接受加班</label><select id="ot"><option value="no" selected>不接受</option><option value="yes">可以接受</option></select></div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="run">开始分析</button>
+      <button id="sample">填入示例</button>
+      <button id="clear">清空</button>
+    </div>
+  </div>
+
+  <section id="result" aria-live="polite">
+    <div class="card">
+      <div class="summary">
+        <div class="ring" id="ring"><div><b id="score">0</b><span>匹配度</span></div></div>
+        <div style="flex:1;min-width:240px">
+          <p class="verdict" id="verdict"></p>
+          <div class="sub" id="verdictSub"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="res-grid">
+      <div class="card"><h2>硬性条件</h2><div class="rows" id="hard"></div></div>
+      <div class="card">
+        <h2>技能关键词</h2>
+        <label>JD 要求、你已具备</label><div class="chips" id="okChips"></div>
+        <label style="margin-top:12px">JD 要求、简历里没找到</label><div class="chips" id="missChips"></div>
+        <label style="margin-top:12px">简历亮点（JD 没提，但可以讲）</label><div class="chips" id="extraChips"></div>
+      </div>
+      <div class="card"><h2>怎么补</h2><ul class="tips" id="tips"></ul></div>
+      <div class="card">
+        <h2>打招呼话术</h2>
+        <div class="greet" id="greet"></div>
+        <div class="actions" style="margin-top:10px"><button id="copy">复制</button></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>AI 深度分析（可选）</h2>
+      <div class="note">规则分析只看关键词。想让大模型读懂经历、改写简历要点，可以填你自己的 API key。key 只存在本浏览器，请求直接发往你选择的服务商。</div>
+      <details>
+        <summary>展开设置</summary>
+        <div class="ai-box">
+          <div class="ai-row">
+            <div><label for="prov">服务商</label><select id="prov"><option value="anthropic">Anthropic（Claude）</option><option value="openai">OpenAI 兼容接口</option></select></div>
+            <div><label for="model">模型</label><input id="model" value="claude-sonnet-4-5"></div>
+            <div><label for="base">接口地址（OpenAI 兼容时填）</label><input id="base" placeholder="https://api.deepseek.com/v1"></div>
+          </div>
+          <div><label for="key">API key</label><input id="key" type="password" autocomplete="off"></div>
+          <div class="actions" style="margin-top:0"><button class="primary" id="aiRun">让 AI 分析</button></div>
+          <div id="aiOut"></div>
+        </div>
+      </details>
+    </div>
+  </section>
+</div></main>
+<footer>作者：曾子恒 · 用 AI 辅助开发（Vibe Coding）· <a href="https://github.com/ziheng-work/jd-match">源码</a></footer>
+
+<script>
+// ---------- 技能词库：标准名 → 同义写法 ----------
+const SKILLS = {
+  'AI / 大模型': {'大模型':['大模型','LLM','大语言模型','GPT','AI模型'],'Agent':['Agent','智能体','AI Agent'],'提示词工程':['Prompt','提示词','提示工程'],'RAG':['RAG','检索增强','知识库'],'MCP':['MCP'],'工作流搭建':['工作流','workflow','自动化流程','Pipeline'],'AIGC':['AIGC','AI生成','文生图','文生视频'],'Coze / Dify':['Coze','扣子','Dify','n8n','LangChain','LangGraph'],'Claude / ChatGPT':['Claude','ChatGPT','豆包','Kimi','DeepSeek','通义','文心'],'AI Coding':['Cursor','Claude Code','Codex','Copilot','Vibe Coding','AI编程','AI 编程','AI辅助开发','AI 辅助开发'],'Skills':['Skills','Skill']},
+  '产品': {'PRD':['PRD','需求文档','产品需求文档'],'原型设计':['原型','Axure','墨刀','Figma','Sketch'],'需求分析':['需求分析','需求拆解','需求调研'],'竞品分析':['竞品'],'用户研究':['用户研究','用户调研','用户访谈','访谈','问卷','JTBD','用户画像'],'数据分析':['数据分析','数据复盘','漏斗','AB测试','A/B','指标'],'项目管理':['项目管理','推进','跨部门','排期'],'评测':['评测','测评','效果评估','Badcase','bad case']},
+  '数据 / 技术': {'SQL':['SQL'],'Python':['Python'],'Excel':['Excel','数据透视'],'R':['RStudio',' R语言','R 语言'],'埋点':['埋点'],'飞书多维表格':['多维表格','飞书'],'API':['API','接口调用']},
+  '运营 / 内容': {'内容运营':['内容运营','内容策划','内容创作','选题'],'用户运营':['用户运营','社群','用户增长'],'社媒运营':['社媒','新媒体','小红书','抖音','B站','微博','视频号','TikTok','Instagram','Facebook'],'增长':['增长','拉新','转化','留存'],'活动策划':['活动策划','活动运营','活动'],'海外市场':['海外','出海','国际化','本地化']},
+  '语言': {'英语':['英语','英文','English','CET-6','六级','雅思','托福','IELTS'],'粤语':['粤语','广东话']},
+  '软素质': {'沟通协作':['沟通','协作','跨团队'],'自驱学习':['自驱','学习能力','好奇心'],'逻辑思维':['逻辑','结构化','第一性原理']}
+};
+const BONUS_HINT = /(优先|加分|更佳|最好|欢迎|plus)/i;
+
+// 把文本切成句子，判断某个词所在句子是“必须”还是“加分”
+function sentences(t){ return t.split(/[\n。；;！!]/).map(s=>s.trim()).filter(Boolean); }
+function hit(text, aliases){
+  const low = text.toLowerCase();
+  return aliases.some(a => low.includes(a.toLowerCase()));
+}
+function analyzeSkills(jd, cv){
+  const jdS = sentences(jd);
+  const ok=[], miss=[], bonusOk=[], bonusMiss=[], extra=[];
+  for (const [group, items] of Object.entries(SKILLS)) {
+    for (const [name, aliases] of Object.entries(items)) {
+      const inCv = hit(cv, aliases);
+      const jdHits = jdS.filter(s => hit(s, aliases));
+      if (jdHits.length) {
+        const isBonus = jdHits.every(s => BONUS_HINT.test(s));
+        const w = group === '软素质' ? 0.5 : 1;
+        const item = {name, group, w: isBonus ? w*0.5 : w, bonus: isBonus};
+        if (inCv) (isBonus ? bonusOk : ok).push(item); else (isBonus ? bonusMiss : miss).push(item);
+      } else if (inCv && group !== '软素质') extra.push({name, group});
+    }
+  }
+  return {ok, miss, bonusOk, bonusMiss, extra};
+}
+
+// ---------- 硬性条件 ----------
+function num(s){ return parseInt(s,10); }
+function analyzeHard(jd, p){
+  const out = [];
+  // 届别
+  const g = [...jd.matchAll(/(20)?(2\d)\s*届/g)].map(m => 2000 + num(m[2]));
+  if (g.length) {
+    const after = /届(及以后|及之后|以后|之后)/.test(jd);
+    const okG = after ? p.grad >= Math.min(...g) : g.includes(p.grad);
+    out.push({k:'届别', st: okG?'ok':'bad', t:`JD 要求 ${[...new Set(g)].join(' / ')} 届${after?'及以后':''}，你是 ${p.grad} 届`});
+  } else out.push({k:'届别', st:'na', t:'JD 没写届别限制'});
+  // 学历
+  const deg = /博士/.test(jd)?4 : /(硕士|研究生)(及以上|以上)/.test(jd)?3 : /本科/.test(jd)?2 : /大专|专科/.test(jd)?1 : 0;
+  const degName = ['', '大专', '本科', '硕士', '博士'];
+  if (deg) out.push({k:'学历', st: p.degree>=deg?'ok':'bad', t:`要求${degName[deg]}及以上，你是${degName[p.degree]}`});
+  else out.push({k:'学历', st:'na', t:'JD 没写学历要求'});
+  // 每周天数
+  const d = jd.match(/(每周|一周|周)\s*(至少|不少于|≥)?\s*([1-7一二三四五六七])\s*天/) || jd.match(/([1-7一二三四五六七])\s*天\s*\/\s*周/);
+  if (d) {
+    const cn = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7};
+    const raw = d[3] || d[1]; const need = cn[raw] || num(raw);
+    out.push({k:'到岗天数', st: p.days>=need?'ok':'bad', t:`每周至少 ${need} 天，你可以 ${p.days} 天`});
+  } else out.push({k:'到岗天数', st:'na', t:'JD 没写每周天数，可在沟通时确认'});
+  // 实习时长
+  const m = jd.match(/(实习|至少|不少于|连续)[^。\n]{0,8}?([1-9一二三四五六七八九十]{1,2})\s*个?月/) || jd.match(/([1-9])\s*个月(以上|及以上)/);
+  if (m) {
+    const cn = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+    const raw = m[2] && /[\d一二三四五六七八九十]/.test(m[2]) ? m[2] : m[1];
+    const need = cn[raw] || num(raw);
+    if (need) out.push({k:'实习时长', st: p.months>=need?'ok':'bad', t:`至少 ${need} 个月，你可以 ${p.months} 个月`});
+  } else out.push({k:'实习时长', st:'na', t:'JD 没写实习时长'});
+  // 加班信号
+  const otWords = (jd.match(/加班|大小周|单休|996|抗压|适应项目节奏|弹性工作时间较长|晚上.*会议/g) || []);
+  if (otWords.length) out.push({k:'加班信号', st: p.ot==='yes'?'warn':'bad', t:`JD 出现：${[...new Set(otWords)].join('、')}${p.ot==='yes'?'':'（你不接受加班，建议先问清）'}`});
+  else if (/不加班|双休|准时下班|朝九晚六|965/.test(jd)) out.push({k:'加班信号', st:'ok', t:'JD 明确写了不加班 / 双休'});
+  else out.push({k:'加班信号', st:'na', t:'JD 没提加班，沟通时可以问作息'});
+  return out;
+}
+
+// ---------- 汇总 ----------
+function score(s, hard){
+  const need = [...s.ok, ...s.miss, ...s.bonusOk, ...s.bonusMiss];
+  const total = need.reduce((a,b)=>a+b.w,0);
+  const got = [...s.ok, ...s.bonusOk].reduce((a,b)=>a+b.w,0);
+  let sc = total ? Math.round(got/total*100) : 50;
+  const badHard = hard.filter(h=>h.st==='bad' && h.k!=='加班信号').length;
+  if (badHard) sc = Math.min(sc, 40);
+  return {sc, badHard};
+}
+const TIP = {
+  'PRD':'没写过 PRD？挑一个你做过的小工具或流程，补一份一页纸 PRD（背景、目标、功能、验收标准）放进作品集。',
+  '原型设计':'用 Figma 画 3–5 个关键页面并连成可点击原型，面试时直接打开演示。',
+  'SQL':'SQL 是硬门槛：先刷基础查询（SELECT / GROUP BY / JOIN），再用公开数据集做一个小分析放进作品集。',
+  'Python':'用 AI 编程工具写一个能跑的小脚本（如数据清洗、批量处理），把代码放 GitHub。',
+  '用户研究':'做 5 次用户访谈，整理成需求清单或用户画像，作为作品附上。',
+  '竞品分析':'挑 2–3 个同类产品写一份拆解：功能结构、核心流程、体验问题和你的改进。',
+  'Agent':'用 Coze / Dify 或 Claude 搭一个能自动跑的小 Agent，录一段演示视频。',
+  'RAG':'用知识库功能做一个问答小助手，说清楚检索效果怎么调的。',
+  '评测':'选一个任务跑 20 条样本，对比 2–3 个模型的准确率、耗时和成本，做成表格。',
+  '英语':'把英文能力写具体：全英文授课、英文工作环境、能用英文访谈或写文档。'
+};
+function tips(s, hard){
+  const t = [];
+  hard.filter(h=>h.st==='bad').forEach(h => t.push(`<b>${h.k}</b>：${h.t}。硬条件不满足时，投之前先私信确认能否通融。`));
+  [...s.miss, ...s.bonusMiss].slice(0,6).forEach(m => {
+    t.push(`<b>${m.name}</b>${m.bonus?'（加分项）':''}：如果其实做过，把它写进简历，用 JD 里的原词；${TIP[m.name] || '没做过的话，面试中说明你会怎么快速补上，并给出一个相近经历。'}`);
+  });
+  if (!t.length) t.push('JD 里的关键词你都覆盖了。下一步把每条经历都改成“动作 + 结果数字”，并优先排在简历前面。');
+  return t;
+}
+function greeting(s, p, jd){
+  const top = [...s.ok, ...s.bonusOk].filter(x=>x.group!=='软素质').slice(0,3).map(x=>x.name);
+  const role = (jd.split('\n').find(l=>/实习|岗|生/.test(l) && l.length<30) || '这个岗位').trim();
+  const skills = top.length ? `有 ${top.join('、')} 相关的实际经验` : '对这个方向很感兴趣，也有相关项目经历';
+  return `您好，我是 ${p.grad} 届${['','大专','本科','硕士','博士'][p.degree]}生，看到「${role}」很感兴趣。我${skills}，作品和项目案例都可以发您看。可以立即到岗，每周 ${p.days} 天，实习 ${p.months} 个月。期待和您沟通！`;
+}
+
+// ---------- 渲染 ----------
+const $ = id => document.getElementById(id);
+function chip(list, cls){ return list.length ? list.map(x=>`<span class="chip ${cls}">${x.name}</span>`).join('') : '<span class="sub">无</span>'; }
+function run(){
+  const jd = $('jd').value.trim(), cv = $('cv').value.trim();
+  if (!jd || !cv) { alert('请先粘贴 JD 和简历'); return; }
+  const p = {grad:num($('grad').value), degree:num($('degree').value), days:num($('days').value), months:num($('months').value), ot:$('ot').value};
+  const s = analyzeSkills(jd, cv), hard = analyzeHard(jd, p), {sc, badHard} = score(s, hard);
+  const otBad = hard.find(h=>h.k==='加班信号' && h.st==='bad');
+  $('score').textContent = sc;
+  const ring = $('ring'); ring.style.setProperty('--p', sc);
+  ring.style.setProperty('--c', sc>=70?'var(--good)':sc>=45?'#D46B08':'var(--bad)');
+  $('verdict').textContent = badHard ? '硬性条件不满足，谨慎投递' : (otBad && sc>=45) ? '技能匹配，但有加班信号，先问清作息' : sc>=70 ? '匹配度高，建议优先投' : sc>=45 ? '基本匹配，补齐缺口后投' : '差距较大，先补作品再投';
+  $('verdictSub').textContent = `JD 共提到 ${s.ok.length+s.miss.length+s.bonusOk.length+s.bonusMiss.length} 项技能，你覆盖了 ${s.ok.length+s.bonusOk.length} 项` + (otBad ? '；注意：JD 有加班信号' : '');
+  $('hard').innerHTML = hard.map(h=>`<div class="row"><span class="tag ${h.st}">${{ok:'符合',bad:'不符',warn:'注意',na:'未写'}[h.st]}</span><span><b>${h.k}</b>　${h.t}</span></div>`).join('');
+  $('okChips').innerHTML = chip([...s.ok, ...s.bonusOk.map(x=>({...x,name:x.name+'（加分）'}))], 'ok');
+  $('missChips').innerHTML = chip([...s.miss, ...s.bonusMiss.map(x=>({...x,name:x.name+'（加分）'}))], 'miss');
+  $('extraChips').innerHTML = chip(s.extra.slice(0,10), 'extra');
+  $('tips').innerHTML = tips(s, hard).map(t=>`<li>${t}</li>`).join('');
+  $('greet').textContent = greeting(s, p, jd);
+  $('result').style.display = 'block';
+  $('result').scrollIntoView({behavior:'smooth'});
+}
+
+// ---------- 可选：AI 深度分析 ----------
+function loadKey(){ try { const v = JSON.parse(localStorage.getItem('jdm_ai')||'{}'); ['prov','model','base','key'].forEach(k=>{ if(v[k]) $(k).value=v[k]; }); } catch(e){} }
+function saveKey(){ try { localStorage.setItem('jdm_ai', JSON.stringify({prov:$('prov').value, model:$('model').value, base:$('base').value, key:$('key').value})); } catch(e){} }
+async function aiRun(){
+  const jd = $('jd').value.trim(), cv = $('cv').value.trim(), key = $('key').value.trim();
+  if (!jd || !cv || !key) { $('aiOut').textContent = '请先填好 JD、简历和 API key。'; return; }
+  saveKey();
+  const prompt = `你是资深 AI 产品招聘官。请对比下面的岗位 JD 和候选人简历，用中文输出：\n1. 匹配度（0-100）和一句话结论\n2. 三个最强匹配点（引用简历原文）\n3. 三个最大缺口和补救建议\n4. 改写 3 条最该改的简历要点（动作+结果）\n5. 一段 80 字内的打招呼话术\n\n【JD】\n${jd}\n\n【简历】\n${cv}`;
+  $('aiRun').disabled = true; $('aiOut').textContent = '分析中…';
+  try {
+    let text;
+    if ($('prov').value === 'anthropic') {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST', headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}, body: JSON.stringify({model:$('model').value, max_tokens:1500, messages:[{role:'user', content:prompt}]})});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+      text = j.content.map(c=>c.text||'').join('');
+    } else {
+      const base = ($('base').value.trim() || 'https://api.openai.com/v1').replace(/\/$/,'');
+      const r = await fetch(base + '/chat/completions', {method:'POST', headers:{'content-type':'application/json','authorization':'Bearer '+key}, body: JSON.stringify({model:$('model').value, messages:[{role:'user', content:prompt}]})});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+      text = j.choices[0].message.content;
+    }
+    $('aiOut').textContent = text;
+  } catch (e) { $('aiOut').textContent = '调用失败：' + e.message; }
+  $('aiRun').disabled = false;
+}
+
+// ---------- 示例数据（虚构） ----------
+const SAMPLE_JD = `AI 产品实习生
+岗位职责：
+1. 参与 AI 应用产品的需求分析与竞品分析，输出 PRD 和原型；
+2. 搭建并优化大模型工作流和 Agent，设计提示词并做效果评测；
+3. 跟进产品数据，配合运营完成用户调研与迭代。
+任职要求：
+1. 2027 届及以后毕业，本科及以上学历；
+2. 每周至少 4 天，实习 6 个月以上；
+3. 熟悉 Claude、ChatGPT 等 AI 工具，了解 Agent、RAG；
+4. 有 SQL 或 Python 基础者优先；有 Vibe Coding 经验者优先；
+5. 英语可作为工作语言优先，沟通能力强，自驱。`;
+const SAMPLE_CV = `张同学｜2027 届｜数字媒体与传播 本科
+实习经历：某科技公司 · AI 产品运营实习生
+- 日常使用 Claude、ChatGPT 等 AI / Agent 工具，搭建基于大模型的工作流；
+- 借助 AI 编程工具（Vibe Coding）开发飞书多维表格插件，调用大模型 API 自动录单，每单耗时从 90 秒降到 10 秒；
+- 负责海外社媒（Facebook）用户反馈收集与整理，跨团队沟通推进问题解决；
+- 上线后复盘整理 PRD 与 Figma 原型。
+项目经历：用户访谈研究——完成 25 位受访者半结构式访谈与数据分析。
+技能：英语（全英文授课）、Excel、提示词设计、小红书 / 抖音内容运营。`;
+
+$('run').onclick = run;
+$('sample').onclick = () => { $('jd').value = SAMPLE_JD; $('cv').value = SAMPLE_CV; };
+$('clear').onclick = () => { $('jd').value = ''; $('cv').value = ''; $('result').style.display='none'; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('greet').textContent); $('copy').textContent='已复制'; setTimeout(()=>$('copy').textContent='复制',1500);} catch(e){ $('copy').textContent='请手动复制'; } };
+$('aiRun').onclick = aiRun;
+$('prov').onchange = () => { $('model').value = $('prov').value==='anthropic' ? 'claude-sonnet-4-5' : 'deepseek-chat'; };
+loadKey();
+// 首次打开直接展示示例结果，方便快速体验
+$('jd').value = SAMPLE_JD; $('cv').value = SAMPLE_CV; run(); window.scrollTo(0,0);
+</script>
+</body>
+</html>
